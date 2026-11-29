@@ -136,6 +136,8 @@ export interface CairnAgentsLandingProps {
   subtitle?: string
   /** The hero button. Without an href it opens the dialog. */
   primaryAction?: CnlLink
+  /** Optional background image URL rendered directly behind the full-screen Hero section with bottom blur fade. */
+  heroBackground?: string
   /** Optional custom content replacing the hero stage window (cnl-hero-stage). Pass null to hide the hero window completely. */
   heroStage?: React.ReactNode | null
   scenarios?: CnlScenario[] | null
@@ -612,6 +614,15 @@ const CNL_CSS = `
 .cnl-pill:hover .cnl-roll>span,.cnl-pill:hover .cnl-roll::after{transform:translateY(-100%)}
 
 .cnl-hero{padding:40px 0 0}
+.cnl-hero.is-bg-hero{position:relative;margin-top:-68px;min-height:100svh;display:flex;align-items:center;justify-content:center;padding:108px 20px 120px;overflow:hidden;isolation:isolate}
+.cnl-hero-bg{position:absolute;inset:0;z-index:0;background-size:cover;background-position:center 65%;background-repeat:no-repeat}
+.cnl-hero-bg-overlay{position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgba(247,247,245,.15) 0%,rgba(247,247,245,.08) 55%,rgba(247,247,245,.72) 86%,#f7f7f5 100%)}
+.cnl-hero-bg-blur{position:absolute;left:0;right:0;bottom:0;height:36%;z-index:2;pointer-events:none;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);-webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 68%,#000 100%);mask-image:linear-gradient(180deg,transparent 0%,#000 68%,#000 100%);background:linear-gradient(180deg,rgba(247,247,245,0) 0%,rgba(247,247,245,.92) 85%,#f7f7f5 100%)}
+.cnl-hero.is-bg-hero .cnl-hero-copy{position:relative;z-index:3;max-width:960px;margin:0 auto;padding:28px 32px;border-radius:28px}
+.cnl-hero.is-bg-hero .cnl-badge{background:rgba(255,255,255,.78);border:1px solid rgba(17,18,17,.12);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#111211}
+.cnl-hero.is-bg-hero .cnl-title{color:#111211}
+.cnl-hero.is-bg-hero .cnl-sub{color:#151615;font-weight:500;max-width:46ch}
+.cnl-hero.is-bg-hero .cnl-pill{height:44px;padding:0 24px;font-size:14px;background:#111211;color:#fff}
 .cnl-hero-copy{display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 20px}
 .cnl-badge{display:inline-flex;align-items:center;gap:10px;height:28px;padding:0 9px 0 12px;border-radius:999px;background:var(--cnl-soft);font:500 10.5px/1 var(--cnl-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--cnl-ink);margin-bottom:22px;transition:background-color .25s}
 .cnl-badge:hover{background:color-mix(in oklab,var(--cnl-soft) 70%,var(--cnl-ink) 8%)}
@@ -1318,6 +1329,7 @@ function Nav({
   onAction,
   onNav,
   reduced,
+  overHeroBg,
 }: {
   brand: string
   logo?: React.ReactNode
@@ -1327,6 +1339,7 @@ function Nav({
   onAction: () => void
   onNav: (href: string | undefined, e?: React.MouseEvent) => void
   reduced: boolean
+  overHeroBg?: boolean
 }) {
   const [scrolled, setScrolled] = React.useState(false)
   const [hidden, setHidden] = React.useState(false)
@@ -1337,15 +1350,17 @@ function Nav({
     let last = window.scrollY
     const on = () => {
       const y = window.scrollY
-      setScrolled(y > 8)
-      if (y > 640 && y - last > 6) setHidden(true)
-      else if (last - y > 6 || y < 640) setHidden(false)
+      const threshold = overHeroBg ? Math.max(320, window.innerHeight - 80) : 8
+      setScrolled(y > threshold)
+      const hideThreshold = overHeroBg ? Math.max(640, window.innerHeight + 180) : 640
+      if (y > hideThreshold && y - last > 6) setHidden(true)
+      else if (last - y > 6 || y < hideThreshold) setHidden(false)
       last = y
     }
     on()
     window.addEventListener("scroll", on, { passive: true })
     return () => window.removeEventListener("scroll", on)
-  }, [])
+  }, [overHeroBg])
 
   React.useEffect(() => {
     if (!open) return
@@ -1578,6 +1593,7 @@ function Hero({
   subtitle,
   primary,
   onPrimary,
+  heroBackground,
   heroStage,
   image,
   tones,
@@ -1593,6 +1609,7 @@ function Hero({
   subtitle: string
   primary: CnlLink
   onPrimary: () => void
+  heroBackground?: string
   heroStage?: React.ReactNode | null
   image?: string
   tones: string[]
@@ -1605,7 +1622,18 @@ function Hero({
 }) {
   const lines = splitTitle(title)
   return (
-    <section className="cnl-hero" data-sec="top">
+    <section className={"cnl-hero" + (heroBackground ? " is-bg-hero" : "")} data-sec="top">
+      {heroBackground ? (
+        <>
+          <div
+            className="cnl-hero-bg"
+            style={{ backgroundImage: `url("${heroBackground}")` }}
+            aria-hidden="true"
+          />
+          <div className="cnl-hero-bg-overlay" aria-hidden="true" />
+          <div className="cnl-hero-bg-blur" aria-hidden="true" />
+        </>
+      ) : null}
       <div className="cnl-hero-copy">
         {announcement ? (
           <a className="cnl-badge" data-intro="" href={announcement.href || "#"} onClick={(e) => onNav(announcement.href, e)}>
@@ -2227,7 +2255,7 @@ function Call({ kicker, title, text, data, image, tones, reduced, brand }: { kic
       for (let k = 0; k < bars.length; k++) {
         const env = Math.sin((k / (bars.length - 1)) * Math.PI) * 0.7 + 0.3
         const a = talking ? Math.abs(Math.sin(k * 0.73 + tt * 9.1) * Math.sin(k * 0.21 + tt * 4.7)) * env * 0.92 + 0.08 : 0.06 + 0.03 * Math.sin(k + tt * 2)
-        ;(bars[k] as HTMLElement).style.transform = "scaleY(" + a.toFixed(3) + ")"
+          ; (bars[k] as HTMLElement).style.transform = "scaleY(" + a.toFixed(3) + ")"
       }
     },
     [marks, data],
@@ -2798,6 +2826,7 @@ export default function CairnAgentsLanding({
   title = "AI Agents for\nEnterprise Support",
   subtitle = "Handle millions of calls with the memory, empathy, and zero wait time your customers expect.",
   primaryAction = { label: "Talk to us" },
+  heroBackground,
   heroStage,
   scenarios = DEFAULT_SCENARIOS,
   liveCalls = 1284,
@@ -2857,10 +2886,12 @@ export default function CairnAgentsLanding({
         // the intro: masked headline lines rise, the window lifts into place
         const intro = gsap.timeline({ defaults: { ease: "expo.out" } })
         intro
-          .from(q(".cnl-nav"), { y: -24, autoAlpha: 0, duration: 1, clearProps: "transform,opacity,visibility" })
-          .from(q("[data-line]"), { yPercent: 115, rotate: 2.5, duration: 1.3, stagger: 0.1 }, 0.1)
-          .from(q(".cnl-hero-copy [data-intro]"), { y: 18, autoAlpha: 0, duration: 1.1, stagger: 0.08 }, 0.3)
-          .from(q("[data-hero-stage]"), { y: 110, autoAlpha: 0, scale: 0.94, duration: 1.6 }, 0.35)
+          .fromTo(q(".cnl-nav"), { y: -24, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 1, clearProps: "transform,opacity,visibility" })
+          .fromTo(q("[data-line]"), { yPercent: 115, rotate: 2.5 }, { yPercent: 0, rotate: 0, duration: 1.3, stagger: 0.1, clearProps: "transform" }, 0.1)
+          .fromTo(q(".cnl-hero-copy [data-intro]"), { y: 18, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 1.1, stagger: 0.08, clearProps: "transform,opacity,visibility" }, 0.3)
+        if (q("[data-hero-stage]").length) {
+          intro.fromTo(q("[data-hero-stage]"), { y: 110, autoAlpha: 0, scale: 0.94 }, { y: 0, autoAlpha: 1, scale: 1, duration: 1.6 }, 0.35)
+        }
 
         // the hero window opens to full bleed as you scroll to it
         const hv = r.querySelector(".cnl-hero-vista") as HTMLElement | null
@@ -2892,7 +2923,7 @@ export default function CairnAgentsLanding({
   return (
     <div ref={rootRef} className={"cnl-root" + (className ? " " + className : "")} data-scheme={scheme} style={vars}>
       <style dangerouslySetInnerHTML={{ __html: CNL_CSS }} />
-      <Nav brand={brand} logo={logo} nav={nav} login={login} action={action} onAction={() => setTalk(true)} onNav={go} reduced={reduced} />
+      <Nav brand={brand} logo={logo} nav={nav} login={login} action={action} onAction={() => setTalk(true)} onNav={go} reduced={reduced} overHeroBg={Boolean(heroBackground)} />
       <main>
         <Hero
           announcement={announcement}
@@ -2900,6 +2931,7 @@ export default function CairnAgentsLanding({
           subtitle={subtitle}
           primary={primaryAction}
           onPrimary={() => setTalk(true)}
+          heroBackground={heroBackground}
           heroStage={heroStage}
           image={img.hero}
           tones={pal.ridges}

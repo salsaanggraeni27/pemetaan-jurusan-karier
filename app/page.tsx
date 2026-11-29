@@ -108,6 +108,7 @@ export default function HomePage() {
         label: 'Cek Detail Berdasarkan Nilai Rapor',
         href: '/login',
       }}
+      heroBackground="/images/smansa-hero.jpg?v=2"
       heroStage={null}
       scenarios={null}
       liveCalls={null}
@@ -338,10 +339,10 @@ export default function HomePage() {
           </div>
           <Link
             href="/login"
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 px-6 rounded-full bg-white text-[#111211] text-[14px] font-medium hover:bg-[#ebebe8] shrink-0 transition-colors"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 px-6 rounded-full bg-white text-[#0b0b0c] text-[14px] font-medium hover:bg-[#ebebe8] shrink-0 transition-colors"
           >
-            <span>Masuk Akun Siswa</span>
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            <text className='text-[#0b0b0c]'>Masuk Akun Siswa</text>
+            <ArrowRight className="w-4 h-4 text-[#0b0b0c]" aria-hidden="true" />
           </Link>
         </div>
       </section>
