@@ -7,7 +7,7 @@ import {
   User,
   NilaiSiswa,
   HasilRekomendasi
-} from './seed-data';
+} from '@/types';
 import { calculateJurusanRecommendations } from './rule-engine';
 import { ensureMySQLInitialized, RowDataPacket, ResultSetHeader } from './mysql';
 
@@ -46,8 +46,10 @@ function mapUserRow(row: RowDataPacket): User {
 }
 
 function mapMapelRow(row: RowDataPacket): MataPelajaran {
+  const id = Number(row.id);
   return {
-    id_mapel: Number(row.id),
+    id,
+    id_mapel: id,
     nama_mapel: String(row.nama_mapel),
     kategori: row.kategori as MataPelajaran['kategori'],
     deskripsi: row.deskripsi ?? undefined,
@@ -55,8 +57,10 @@ function mapMapelRow(row: RowDataPacket): MataPelajaran {
 }
 
 function mapJurusanRow(row: RowDataPacket): Jurusan {
+  const id = Number(row.id);
   return {
-    id_jurusan: Number(row.id),
+    id,
+    id_jurusan: id,
     nama_jurusan: String(row.nama_jurusan),
     rumpun: row.rumpun as Jurusan['rumpun'],
     fakultas: String(row.fakultas),
@@ -68,17 +72,23 @@ function mapJurusanRow(row: RowDataPacket): Jurusan {
 }
 
 function mapAturanBobotRow(row: RowDataPacket): AturanBobot {
+  const id = Number(row.id);
+  const idMapel = Number(row.id_mata_pelajaran);
   return {
-    id_rule: Number(row.id),
+    id,
+    id_rule: id,
     id_jurusan: Number(row.id_jurusan),
-    id_mapel: Number(row.id_mata_pelajaran),
+    id_mata_pelajaran: idMapel,
+    id_mapel: idMapel,
     bobot: Number(row.bobot),
   };
 }
 
 function mapKarirRow(row: RowDataPacket): Karir {
+  const id = Number(row.id);
   return {
-    id_karir: Number(row.id),
+    id,
+    id_karir: id,
     profesi: String(row.profesi),
     deskripsi: String(row.deskripsi),
     industri: String(row.industri),
@@ -97,18 +107,27 @@ function mapRelasiRow(row: RowDataPacket): RelasiJurusanKarir {
 }
 
 function mapNilaiRow(row: RowDataPacket): NilaiSiswa {
+  const id = Number(row.id);
+  const idUser = Number(row.id_user);
+  const idMapel = Number(row.id_mata_pelajaran);
   return {
-    id_nilai: Number(row.id),
-    id_siswa: Number(row.id_user),
-    id_mapel: Number(row.id_mata_pelajaran),
+    id,
+    id_nilai: id,
+    id_user: idUser,
+    id_siswa: idUser,
+    id_mata_pelajaran: idMapel,
+    id_mapel: idMapel,
+    semester: row.semester !== undefined && row.semester !== null ? Number(row.semester) : 1,
     nilai: Number(row.nilai),
   };
 }
 
 function mapHasilRekomendasiRow(row: RowDataPacket): HasilRekomendasi {
+  const idUser = Number(row.id_user);
   return {
     id: Number(row.id),
-    id_siswa: Number(row.id_user),
+    id_user: idUser,
+    id_siswa: idUser,
     id_jurusan: Number(row.id_jurusan),
     total_skor: Number(row.total_skor),
     persentase_kecocokan: Number(row.persentase_kecocokan),
@@ -117,6 +136,27 @@ function mapHasilRekomendasiRow(row: RowDataPacket): HasilRekomendasi {
       ? new Date(row.tanggal_analisis).toISOString()
       : new Date().toISOString(),
   };
+}
+
+function aggregateStudentGradesByMapel(
+  records: NilaiSiswa[]
+): { id_mata_pelajaran: number; id_mapel: number; nilai: number }[] {
+  const byMapel = new Map<number, number[]>();
+  records.forEach((n) => {
+    const val = Number(n.nilai) || 0;
+    const mapelId = Number(n.id_mata_pelajaran ?? n.id_mapel);
+    if (val > 0 && mapelId) {
+      const list = byMapel.get(mapelId) || [];
+      list.push(val);
+      byMapel.set(mapelId, list);
+    }
+  });
+  const result: { id_mata_pelajaran: number; id_mapel: number; nilai: number }[] = [];
+  byMapel.forEach((vals, id_mapel) => {
+    const avg = parseFloat((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1));
+    result.push({ id_mata_pelajaran: id_mapel, id_mapel, nilai: avg });
+  });
+  return result;
 }
 
 export const db = {
@@ -171,20 +211,23 @@ export const db = {
     return rows[0] ? mapMapelRow(rows[0]) : undefined;
   },
 
-  saveMapel: async (mapel: MataPelajaran): Promise<MataPelajaran> => {
+  saveMapel: async (
+    mapel: Partial<MataPelajaran> & { nama_mapel: string; kategori: MataPelajaran['kategori'] }
+  ): Promise<MataPelajaran> => {
     const pool = await ensureMySQLInitialized();
-    if (mapel.id_mapel) {
+    const targetId = mapel.id ?? mapel.id_mapel;
+    if (targetId) {
       await pool.query(
         'UPDATE `mata_pelajaran` SET `nama_mapel` = ?, `kategori` = ?, `deskripsi` = ? WHERE `id` = ?',
-        [mapel.nama_mapel, mapel.kategori, mapel.deskripsi || null, mapel.id_mapel]
+        [mapel.nama_mapel, mapel.kategori, mapel.deskripsi || null, targetId]
       );
-      return mapel;
+      return { ...mapel, id: targetId, id_mapel: targetId };
     } else {
       const [result] = await pool.query<ResultSetHeader>(
         'INSERT INTO `mata_pelajaran` (`nama_mapel`, `kategori`, `deskripsi`) VALUES (?, ?, ?)',
         [mapel.nama_mapel, mapel.kategori, mapel.deskripsi || null]
       );
-      return { ...mapel, id_mapel: result.insertId };
+      return { ...mapel, id: result.insertId, id_mapel: result.insertId };
     }
   },
 
@@ -207,10 +250,14 @@ export const db = {
     return rows[0] ? mapJurusanRow(rows[0]) : undefined;
   },
 
-  saveJurusan: async (jurusan: Jurusan): Promise<Jurusan> => {
+  saveJurusan: async (
+    jurusan: Partial<Jurusan> & { nama_jurusan: string; rumpun: Jurusan['rumpun'] }
+  ): Promise<Jurusan> => {
     const pool = await ensureMySQLInitialized();
-    const univJson = JSON.stringify(parseStringArray(jurusan.universitas_favorit));
-    if (jurusan.id_jurusan) {
+    const univArray = parseStringArray(jurusan.universitas_favorit);
+    const univJson = JSON.stringify(univArray);
+    const targetId = jurusan.id ?? jurusan.id_jurusan;
+    if (targetId) {
       await pool.query(
         'UPDATE `jurusan` SET `nama_jurusan` = ?, `rumpun` = ?, `fakultas` = ?, `deskripsi` = ?, `daya_tampung` = ?, `passing_grade_indikatif` = ?, `universitas_favorit` = ? WHERE `id` = ?',
         [
@@ -221,10 +268,19 @@ export const db = {
           Number(jurusan.daya_tampung) || 50,
           Number(jurusan.passing_grade_indikatif) || 80,
           univJson,
-          jurusan.id_jurusan,
+          targetId,
         ]
       );
-      return { ...jurusan, universitas_favorit: parseStringArray(jurusan.universitas_favorit) };
+      return {
+        ...jurusan,
+        id: targetId,
+        id_jurusan: targetId,
+        fakultas: jurusan.fakultas || '',
+        deskripsi: jurusan.deskripsi || '',
+        daya_tampung: Number(jurusan.daya_tampung) || 50,
+        passing_grade_indikatif: Number(jurusan.passing_grade_indikatif) || 80,
+        universitas_favorit: univArray,
+      };
     } else {
       const [result] = await pool.query<ResultSetHeader>(
         'INSERT INTO `jurusan` (`nama_jurusan`, `rumpun`, `fakultas`, `deskripsi`, `daya_tampung`, `passing_grade_indikatif`, `universitas_favorit`) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -240,8 +296,13 @@ export const db = {
       );
       return {
         ...jurusan,
+        id: result.insertId,
         id_jurusan: result.insertId,
-        universitas_favorit: parseStringArray(jurusan.universitas_favorit),
+        fakultas: jurusan.fakultas || '',
+        deskripsi: jurusan.deskripsi || '',
+        daya_tampung: Number(jurusan.daya_tampung) || 50,
+        passing_grade_indikatif: Number(jurusan.passing_grade_indikatif) || 80,
+        universitas_favorit: univArray,
       };
     }
   },
@@ -270,7 +331,7 @@ export const db = {
 
   updateAturanBobotForJurusan: async (
     jurusanId: number,
-    rules: { id_mapel: number; bobot: number }[]
+    rules: { id_mata_pelajaran?: number; id_mapel?: number; bobot: number }[]
   ): Promise<AturanBobot[]> => {
     const pool = await ensureMySQLInitialized();
     const conn = await pool.getConnection();
@@ -278,10 +339,11 @@ export const db = {
       await conn.beginTransaction();
       await conn.query('DELETE FROM `aturan_bobot` WHERE `id_jurusan` = ?', [jurusanId]);
       for (const rule of rules) {
-        if (Number(rule.bobot) > 0) {
+        const mapelId = Number(rule.id_mata_pelajaran ?? rule.id_mapel);
+        if (mapelId && Number(rule.bobot) > 0) {
           await conn.query(
             'INSERT INTO `aturan_bobot` (`id_jurusan`, `id_mata_pelajaran`, `bobot`) VALUES (?, ?, ?)',
-            [jurusanId, rule.id_mapel, rule.bobot]
+            [jurusanId, mapelId, rule.bobot]
           );
         }
       }
@@ -308,10 +370,12 @@ export const db = {
     return rows[0] ? mapKarirRow(rows[0]) : undefined;
   },
 
-  saveKarir: async (karir: Karir): Promise<Karir> => {
+  saveKarir: async (karir: Partial<Karir> & { profesi: string; industri: string }): Promise<Karir> => {
     const pool = await ensureMySQLInitialized();
-    const kualifikasiJson = JSON.stringify(parseStringArray(karir.kualifikasi_utama));
-    if (karir.id_karir) {
+    const kualifikasiArray = parseStringArray(karir.kualifikasi_utama);
+    const kualifikasiJson = JSON.stringify(kualifikasiArray);
+    const targetId = karir.id ?? karir.id_karir;
+    if (targetId) {
       await pool.query(
         'UPDATE `karir` SET `profesi` = ?, `deskripsi` = ?, `industri` = ?, `estimasi_gaji` = ?, `kualifikasi_utama` = ?, `prospek_masa_depan` = ? WHERE `id` = ?',
         [
@@ -321,10 +385,18 @@ export const db = {
           karir.estimasi_gaji || '',
           kualifikasiJson,
           karir.prospek_masa_depan || 'Tinggi',
-          karir.id_karir,
+          targetId,
         ]
       );
-      return { ...karir, kualifikasi_utama: parseStringArray(karir.kualifikasi_utama) };
+      return {
+        ...karir,
+        id: targetId,
+        id_karir: targetId,
+        deskripsi: karir.deskripsi || '',
+        estimasi_gaji: karir.estimasi_gaji || '',
+        kualifikasi_utama: kualifikasiArray,
+        prospek_masa_depan: karir.prospek_masa_depan || 'Tinggi',
+      };
     } else {
       const [result] = await pool.query<ResultSetHeader>(
         'INSERT INTO `karir` (`profesi`, `deskripsi`, `industri`, `estimasi_gaji`, `kualifikasi_utama`, `prospek_masa_depan`) VALUES (?, ?, ?, ?, ?, ?)',
@@ -339,8 +411,12 @@ export const db = {
       );
       return {
         ...karir,
+        id: result.insertId,
         id_karir: result.insertId,
-        kualifikasi_utama: parseStringArray(karir.kualifikasi_utama),
+        deskripsi: karir.deskripsi || '',
+        estimasi_gaji: karir.estimasi_gaji || '',
+        kualifikasi_utama: kualifikasiArray,
+        prospek_masa_depan: karir.prospek_masa_depan || 'Tinggi',
       };
     }
   },
@@ -397,18 +473,84 @@ export const db = {
   },
 
   // NILAI SISWA & REKOMENDASI
-  getNilaiSiswa: async (siswaId: number): Promise<NilaiSiswa[]> => {
+  getNilaiSiswa: async (siswaId: number, semester?: number): Promise<NilaiSiswa[]> => {
     const pool = await ensureMySQLInitialized();
+    if (semester !== undefined && semester !== null) {
+      const [rows] = await pool.query<RowDataPacket[]>(
+        'SELECT * FROM `nilai_siswa` WHERE `id_user` = ? AND `semester` = ? ORDER BY `id_mata_pelajaran` ASC',
+        [siswaId, semester]
+      );
+      return rows.map(mapNilaiRow);
+    }
     const [rows] = await pool.query<RowDataPacket[]>(
-      'SELECT * FROM `nilai_siswa` WHERE `id_user` = ? ORDER BY `id_mata_pelajaran` ASC',
+      'SELECT * FROM `nilai_siswa` WHERE `id_user` = ? ORDER BY `semester` ASC, `id_mata_pelajaran` ASC',
       [siswaId]
     );
     return rows.map(mapNilaiRow);
   },
 
+  deleteNilaiSiswa: async (siswaId: number, semester?: number, mapelId?: number): Promise<boolean> => {
+    const pool = await ensureMySQLInitialized();
+    const [allJurusan, allAturanBobot, allMapel] = await Promise.all([
+      db.getJurusan(),
+      db.getAturanBobot(),
+      db.getMapel(),
+    ]);
+
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+
+      let sql = 'DELETE FROM `nilai_siswa` WHERE `id_user` = ?';
+      const params: (number | string)[] = [siswaId];
+      if (semester !== undefined && semester !== null) {
+        sql += ' AND `semester` = ?';
+        params.push(semester);
+      }
+      if (mapelId !== undefined && mapelId !== null) {
+        sql += ' AND `id_mata_pelajaran` = ?';
+        params.push(mapelId);
+      }
+      await conn.query(sql, params);
+
+      const [remainingRows] = await conn.query<RowDataPacket[]>(
+        'SELECT * FROM `nilai_siswa` WHERE `id_user` = ?',
+        [siswaId]
+      );
+      const remainingRecords = remainingRows.map(mapNilaiRow);
+      const aggregated = aggregateStudentGradesByMapel(remainingRecords);
+
+      await conn.query('DELETE FROM `hasil_rekomendasi` WHERE `id_user` = ?', [siswaId]);
+
+      if (aggregated.length > 0) {
+        const calculation = calculateJurusanRecommendations(
+          aggregated,
+          allJurusan,
+          allAturanBobot,
+          allMapel
+        );
+        for (const res of calculation.results) {
+          await conn.query(
+            'INSERT INTO `hasil_rekomendasi` (`id_user`, `id_jurusan`, `total_skor`, `persentase_kecocokan`, `ranking`) VALUES (?, ?, ?, ?, ?)',
+            [siswaId, res.jurusan.id, res.rawScore, res.normalizedScore, res.ranking]
+          );
+        }
+      }
+
+      await conn.commit();
+      return true;
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+  },
+
   saveNilaiSiswaAndCalculate: async (
     siswaId: number,
-    inputNilai: { id_mapel: number; nilai: number }[]
+    inputNilai: { id_mata_pelajaran?: number; id_mapel?: number; nilai: number; semester?: number }[],
+    semesterScope?: number
   ) => {
     const pool = await ensureMySQLInitialized();
     const [allJurusan, allAturanBobot, allMapel] = await Promise.all([
@@ -417,35 +559,67 @@ export const db = {
       db.getMapel(),
     ]);
 
-    const normalizedInput = inputNilai.map(item => ({
-      id_mapel: Number(item.id_mapel),
-      nilai: Math.min(100, Math.max(0, Number(item.nilai) || 0)),
-    }));
-
-    const calculation = calculateJurusanRecommendations(
-      normalizedInput,
-      allJurusan,
-      allAturanBobot,
-      allMapel
-    );
+    const normalizedInput = inputNilai
+      .map((item) => {
+        const mapelId = Number(item.id_mata_pelajaran ?? item.id_mapel);
+        const val = Math.min(100, Math.max(0, Number(item.nilai) || 0));
+        const sem = item.semester ?? semesterScope ?? 1;
+        return {
+          id_mata_pelajaran: mapelId,
+          id_mapel: mapelId,
+          semester: sem,
+          nilai: val,
+        };
+      })
+      .filter((item) => item.id_mata_pelajaran > 0 && item.nilai > 0);
 
     const conn = await pool.getConnection();
+    let calculation;
     try {
       await conn.beginTransaction();
 
-      await conn.query('DELETE FROM `nilai_siswa` WHERE `id_user` = ?', [siswaId]);
+      if (semesterScope !== undefined && semesterScope !== null) {
+        await conn.query('DELETE FROM `nilai_siswa` WHERE `id_user` = ? AND `semester` = ?', [
+          siswaId,
+          semesterScope,
+        ]);
+      } else {
+        const incomingSemesters = Array.from(new Set(inputNilai.map((i) => i.semester ?? 1)));
+        if (incomingSemesters.length > 0) {
+          const placeholders = incomingSemesters.map(() => '?').join(', ');
+          await conn.query(
+            `DELETE FROM \`nilai_siswa\` WHERE \`id_user\` = ? AND \`semester\` IN (${placeholders})`,
+            [siswaId, ...incomingSemesters]
+          );
+        }
+      }
+
       for (const item of normalizedInput) {
         await conn.query(
-          'INSERT INTO `nilai_siswa` (`id_user`, `id_mata_pelajaran`, `nilai`) VALUES (?, ?, ?)',
-          [siswaId, item.id_mapel, item.nilai]
+          'INSERT INTO `nilai_siswa` (`id_user`, `id_mata_pelajaran`, `semester`, `nilai`) VALUES (?, ?, ?, ?)',
+          [siswaId, item.id_mata_pelajaran, item.semester, item.nilai]
         );
       }
+
+      // Aggregate across all semesters for this student
+      const [allRows] = await conn.query<RowDataPacket[]>(
+        'SELECT * FROM `nilai_siswa` WHERE `id_user` = ?',
+        [siswaId]
+      );
+      const aggregatedInput = aggregateStudentGradesByMapel(allRows.map(mapNilaiRow));
+
+      calculation = calculateJurusanRecommendations(
+        aggregatedInput,
+        allJurusan,
+        allAturanBobot,
+        allMapel
+      );
 
       await conn.query('DELETE FROM `hasil_rekomendasi` WHERE `id_user` = ?', [siswaId]);
       for (const res of calculation.results) {
         await conn.query(
           'INSERT INTO `hasil_rekomendasi` (`id_user`, `id_jurusan`, `total_skor`, `persentase_kecocokan`, `ranking`) VALUES (?, ?, ?, ?, ?)',
-          [siswaId, res.jurusan.id_jurusan, res.rawScore, res.normalizedScore, res.ranking]
+          [siswaId, res.jurusan.id, res.rawScore, res.normalizedScore, res.ranking]
         );
       }
 
@@ -468,12 +642,13 @@ export const db = {
       db.getMapel(),
     ]);
 
-    if (siswaNilai.length === 0) {
+    const aggregated = aggregateStudentGradesByMapel(siswaNilai);
+    if (aggregated.length === 0) {
       return null;
     }
 
     return calculateJurusanRecommendations(
-      siswaNilai.map(n => ({ id_mapel: n.id_mapel, nilai: n.nilai })),
+      aggregated,
       allJurusan,
       allAturanBobot,
       allMapel
@@ -483,10 +658,11 @@ export const db = {
   // STATS & MONITORING FOR GURU BK
   getMonitoringSummary: async () => {
     const pool = await ensureMySQLInitialized();
-    const [users, allJurusan, allKarir, nilaiRows, rekomRows] = await Promise.all([
+    const [users, allJurusan, allKarir, allRelasi, nilaiRows, rekomRows] = await Promise.all([
       db.getUsers(),
       db.getJurusan(),
       db.getKarir(),
+      db.getRelasiJurusanKarir(),
       pool.query<RowDataPacket[]>('SELECT * FROM `nilai_siswa`').then(([r]) => r.map(mapNilaiRow)),
       pool.query<RowDataPacket[]>('SELECT * FROM `hasil_rekomendasi`').then(([r]) => r.map(mapHasilRekomendasiRow)),
     ]);
@@ -494,24 +670,37 @@ export const db = {
     const siswaUsers = users.filter(u => u.role === 'SISWA');
 
     const siswaStatusList = siswaUsers.map(siswa => {
-      const nilai = nilaiRows.filter(n => n.id_siswa === siswa.id);
-      const isCompleted = nilai.length >= 8;
+      const nilaiRecords = nilaiRows.filter(n => n.id_user === siswa.id);
+      const aggregated = aggregateStudentGradesByMapel(nilaiRecords);
+      const semestersFilled = Array.from(new Set(nilaiRecords.map(n => n.semester ?? 1))).sort();
+      const rataRata = aggregated.length > 0
+        ? parseFloat((aggregated.reduce((a, b) => a + b.nilai, 0) / aggregated.length).toFixed(1))
+        : 0;
+      const isCompleted = aggregated.length >= 5;
       const recs = rekomRows
-        .filter(h => h.id_siswa === siswa.id)
+        .filter(h => h.id_user === siswa.id)
         .sort((a, b) => a.ranking - b.ranking);
 
       const topMajorId = recs[0]?.id_jurusan;
-      const topMajor = allJurusan.find(j => j.id_jurusan === topMajorId);
+      const topMajor = allJurusan.find(j => j.id === topMajorId);
+
+      const relasi = topMajorId ? allRelasi.filter(r => r.id_jurusan === topMajorId) : [];
+      const karirNames = relasi
+        .map(r => allKarir.find(k => k.id === r.id_karir)?.profesi)
+        .filter(Boolean) as string[];
 
       return {
         siswa,
-        totalMapelDiisi: nilai.length,
+        totalMapelDiisi: aggregated.length,
+        semestersFilled,
+        rataRata,
         status: isCompleted ? 'Selesai Pemetaan' : 'Belum Lengkap',
         topRekomendasi: topMajor
           ? {
               nama: topMajor.nama_jurusan,
               rumpun: topMajor.rumpun,
               skor: recs[0]?.persentase_kecocokan || 0,
+              karir: karirNames,
             }
           : null,
         tanggal: recs[0]?.tanggal_analisis || null,
@@ -522,16 +711,16 @@ export const db = {
     rekomRows
       .filter(h => h.ranking === 1)
       .forEach(h => {
-        const jur = allJurusan.find(j => j.id_jurusan === h.id_jurusan);
+        const jur = allJurusan.find(j => j.id === h.id_jurusan);
         if (jur) {
-          if (!countPerJurusan[jur.id_jurusan]) {
-            countPerJurusan[jur.id_jurusan] = {
+          if (!countPerJurusan[jur.id]) {
+            countPerJurusan[jur.id] = {
               count: 0,
               nama: jur.nama_jurusan,
               rumpun: jur.rumpun,
             };
           }
-          countPerJurusan[jur.id_jurusan].count++;
+          countPerJurusan[jur.id].count++;
         }
       });
 

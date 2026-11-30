@@ -7,7 +7,7 @@ export async function GET() {
   try {
     const [list, relasi] = await Promise.all([
       db.getJurusan(),
-      db.getRelasiJurusanKarir()
+      db.getRelasiJurusanKarir(),
     ]);
     return NextResponse.json({ success: true, data: list, relasi });
   } catch (error: any) {
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
     const { karirIds, ...jurusanPayload } = body;
     const saved = await db.saveJurusan(jurusanPayload);
     if (Array.isArray(karirIds)) {
-      await db.setRelasiForJurusan(saved.id_jurusan, karirIds);
+      await db.setRelasiForJurusan(saved.id, karirIds.map(Number));
     }
     return NextResponse.json({ success: true, data: saved, message: 'Data jurusan berhasil disimpan' });
   } catch (error: any) {

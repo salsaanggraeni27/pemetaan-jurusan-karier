@@ -174,9 +174,10 @@ async function initializeSchemaIfNeeded(): Promise<void> {
           \`id\` INT AUTO_INCREMENT PRIMARY KEY,
           \`id_user\` INT NOT NULL,
           \`id_mata_pelajaran\` INT NOT NULL,
+          \`semester\` INT NOT NULL DEFAULT 1,
           \`nilai\` DECIMAL(5,2) NOT NULL,
           \`created_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          CONSTRAINT \`uq_nilai_siswa_user_mapel\` UNIQUE (\`id_user\`, \`id_mata_pelajaran\`),
+          CONSTRAINT \`uq_nilai_siswa_user_mapel_semester\` UNIQUE (\`id_user\`, \`id_mata_pelajaran\`, \`semester\`),
           CONSTRAINT \`fk_nilai_siswa_user\` FOREIGN KEY (\`id_user\`) REFERENCES \`users\`(\`id\`) ON DELETE CASCADE,
           CONSTRAINT \`fk_nilai_siswa_mata_pelajaran\` FOREIGN KEY (\`id_mata_pelajaran\`) REFERENCES \`mata_pelajaran\`(\`id\`) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
@@ -196,6 +197,30 @@ async function initializeSchemaIfNeeded(): Promise<void> {
           CONSTRAINT \`fk_hasil_rekomendasi_jurusan\` FOREIGN KEY (\`id_jurusan\`) REFERENCES \`jurusan\`(\`id\`) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
       `);
+    } finally {
+      conn.release();
+    }
+  }
+
+  // Ensure `semester` column exists on `nilai_siswa` for existing databases
+  const [semesterCols] = await pool.query<RowDataPacket[]>(
+    `SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'nilai_siswa' AND COLUMN_NAME = 'semester'`,
+    [MYSQL_DATABASE]
+  );
+  if (semesterCols.length === 0) {
+    const conn = await pool.getConnection();
+    try {
+      await conn.query(
+        'ALTER TABLE `nilai_siswa` ADD COLUMN `semester` INT NOT NULL DEFAULT 1 AFTER `id_mata_pelajaran`'
+      );
+      try {
+        await conn.query('ALTER TABLE `nilai_siswa` DROP INDEX `uq_nilai_siswa_user_mapel`');
+      } catch {
+        // ignore if old index name differs or does not exist
+      }
+      await conn.query(
+        'ALTER TABLE `nilai_siswa` ADD CONSTRAINT `uq_nilai_siswa_user_mapel_semester` UNIQUE (`id_user`, `id_mata_pelajaran`, `semester`)'
+      );
     } finally {
       conn.release();
     }

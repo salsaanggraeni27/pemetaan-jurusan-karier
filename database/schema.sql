@@ -94,9 +94,10 @@ CREATE TABLE `nilai_siswa` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
   `id_user` INT NOT NULL,
   `id_mata_pelajaran` INT NOT NULL,
+  `semester` INT NOT NULL DEFAULT 1,
   `nilai` DECIMAL(5,2) NOT NULL,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT `uq_nilai_siswa_user_mapel` UNIQUE (`id_user`, `id_mata_pelajaran`),
+  CONSTRAINT `uq_nilai_siswa_user_mapel_semester` UNIQUE (`id_user`, `id_mata_pelajaran`, `semester`),
   CONSTRAINT `fk_nilai_siswa_user` FOREIGN KEY (`id_user`) REFERENCES `users`(`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_nilai_siswa_mata_pelajaran` FOREIGN KEY (`id_mata_pelajaran`) REFERENCES `mata_pelajaran`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
