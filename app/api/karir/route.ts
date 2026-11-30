@@ -22,11 +22,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, message: 'Profesi dan industri wajib diisi' }, { status: 400 });
     }
 
-    const { jurusanIds, ...karirPayload } = body;
-    const saved = await db.saveKarir(karirPayload);
-    if (Array.isArray(jurusanIds)) {
-      await db.setRelasiForKarir(saved.id, jurusanIds);
-    }
+    const saved = await db.saveKarir(body);
     return NextResponse.json({ success: true, data: saved, message: 'Data karir berhasil disimpan' });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
