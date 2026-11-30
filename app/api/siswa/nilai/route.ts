@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     }
 
     const semester = semesterParam ? parseInt(semesterParam) : undefined;
-    const nilaiList = db.getNilaiSiswa(parseInt(siswaId), semester);
+    const nilaiList = await db.getNilaiSiswa(parseInt(siswaId), semester);
     return NextResponse.json({ success: true, data: nilaiList });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
@@ -29,14 +29,16 @@ export async function POST(request: Request) {
     }
 
     const semesterScope = semester !== undefined && semester !== null ? parseInt(semester) : undefined;
-    const calculation = db.saveNilaiSiswaAndCalculate(parseInt(siswaId), nilaiList, semesterScope);
+    const calculation = await db.saveNilaiSiswaAndCalculate(parseInt(siswaId), nilaiList, semesterScope);
 
-    const allJurusan = db.getJurusan();
-    const allKarir = db.getKarir();
-    const allRelasi = db.getRelasiJurusanKarir();
+    const [allJurusan, allKarir, allRelasi] = await Promise.all([
+      db.getJurusan(),
+      db.getKarir(),
+      db.getRelasiJurusanKarir(),
+    ]);
 
     const topResultsWithCareers = calculation.results.map(r => {
-      const linkedCareer = getLinkedCareersForJurusan(r.jurusan.id_jurusan, allJurusan, allKarir, allRelasi);
+      const linkedCareer = getLinkedCareersForJurusan(r.jurusan.id, allJurusan, allKarir, allRelasi);
       return {
         ...r,
         linkedCareer
@@ -70,7 +72,7 @@ export async function DELETE(request: Request) {
     const semester = semesterParam ? parseInt(semesterParam) : undefined;
     const mapelId = mapelIdParam ? parseInt(mapelIdParam) : undefined;
 
-    db.deleteNilaiSiswa(parseInt(siswaId), semester, mapelId);
+    await db.deleteNilaiSiswa(parseInt(siswaId), semester, mapelId);
     return NextResponse.json({
       success: true,
       message: 'Data nilai berhasil dihapus dan hasil pemetaan diperbarui.'

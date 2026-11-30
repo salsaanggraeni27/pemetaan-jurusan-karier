@@ -87,6 +87,7 @@ export interface NilaiSiswa {
   id: number;
   id_user: number;
   id_mata_pelajaran: number;
+  semester?: number;
   nilai: number;
   created_at?: string;
   /** @deprecated Legacy aliases for rollback compatibility */
